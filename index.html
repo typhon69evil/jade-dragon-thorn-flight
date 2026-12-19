@@ -1,0 +1,206 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Jade Dragon · Thorn Flight</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:#150e16;color:#f5dfae;font-family:Georgia,serif}body{display:grid;place-items:center;min-height:100dvh;background:radial-gradient(ellipse at 50% 25%,#56302b 0%,#21131b 52%,#100d15 100%);overflow:hidden}.cabinet{width:min(1100px,100vw,calc((100dvh - 34px)*1.62));padding:10px;border:1px solid #98653d;border-radius:19px;background:linear-gradient(135deg,#714329,#251821 14%,#3d2225 80%,#825433);box-shadow:0 20px 70px #08060b,0 0 0 3px #24141a,0 0 0 4px #755035}.screen{position:relative;overflow:hidden;border:2px solid #ba8546;border-radius:10px;aspect-ratio:1.68;background:#512d36;touch-action:none;isolation:isolate}canvas{display:block;width:100%;height:100%;position:absolute;inset:0}.hud{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:flex-start;padding:clamp(12px,2.3vw,25px);pointer-events:none;text-shadow:0 2px 3px #341821}.badge{border:1px solid #f1c47788;background:#34212ac9;border-radius:7px;padding:7px 12px;box-shadow:inset 0 0 0 2px #8c573e55;min-width:80px}.label{font: bold 9px system-ui,sans-serif;letter-spacing:2px;color:#edc781}.number{font-size:clamp(18px,3.3vw,36px);line-height:1.05;color:#fff0bf}.overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;background:linear-gradient(90deg,#27192350,#27192318,#27192350);padding:16px}.overlay[hidden]{display:none}.panel{width:min(470px,85%);padding:clamp(15px,3vw,34px) 15px;background:linear-gradient(150deg,#39222deb,#201521ee);border:1px solid #d29b53;box-shadow:0 0 0 3px #38232a,0 0 0 4px #a16a40,0 12px 38px #20121eaa;border-radius:10px}.eyebrow{font:700 clamp(8px,1.1vw,12px) system-ui,sans-serif;letter-spacing:3px;color:#d6a85e}h1{margin:8px 0 0;font-size:clamp(28px,5.3vw,62px);font-weight:normal;line-height:.95;color:#ffe5a1;text-shadow:0 3px #8b432f}h2{margin:5px 0 13px;font-size:clamp(13px,2.1vw,24px);font-weight:normal;letter-spacing:3px;color:#e4a75e}p{font:clamp(11px,1.45vw,15px)/1.5 system-ui,sans-serif;color:#ead5b2;margin:9px 0 15px}button{font-family:Georgia,serif;cursor:pointer;color:#f7e4b6;border:1px solid #b98148;background:#3b2628;border-radius:6px;padding:8px 13px}button:hover{filter:brightness(1.2)}button:focus-visible{outline:2px solid #fff1a7;outline-offset:3px}.play{background:linear-gradient(#f4c770,#b97535);color:#321b18;border:1px solid #ffe4a2;padding:10px 27px;font-weight:bold;font-size:clamp(14px,1.8vw,20px);box-shadow:0 3px 0 #754124}.controls{display:flex;align-items:center;justify-content:space-between;padding:9px 5px 0;gap:8px;font:11px system-ui,sans-serif;color:#ddbd8e}.controls div{display:flex;gap:6px}.controls button{font:12px system-ui,sans-serif;padding:5px 9px}.hint{letter-spacing:.3px}.seal{color:#dfaa61;font-size:18px;margin-bottom:4px}@media(max-width:550px){.cabinet{padding:5px;border-radius:10px;width:100vw}.screen{aspect-ratio:1.35}.controls{padding:7px 2px 1px}.badge{padding:4px 7px;min-width:58px}.panel{padding:12px}.hint{font-size:10px}}
+</style>
+</head>
+<body>
+<main class="cabinet">
+<div class="screen" id="screen">
+<canvas id="game" aria-label="Jade Dragon arcade flight game"></canvas>
+<div class="hud"><div class="badge"><div class="label">SCORE</div><div class="number" id="score">0</div></div><div class="badge"><div class="label">BEST</div><div class="number" id="best">0</div></div></div>
+<div class="overlay" id="overlay"><div class="panel"><div class="seal">◆ 龍 ◆</div><div class="eyebrow" id="eyebrow">JADE ARCADE</div><h1 id="headline">Jade Dragon</h1><h2 id="subtitle">THORN FLIGHT</h2><p id="description">Guide the dragon through the ancient thorn gardens. Tap or press Space to rise.</p><button class="play" id="play">Begin flight</button></div></div>
+</div>
+<footer class="controls"><span class="hint">SPACE / ↑ / TAP · Fly &nbsp; P · Pause</span><div><button id="sound" aria-label="Toggle sound">Sound on</button><button id="pause">Pause</button></div></footer>
+</main>
+<script>
+(()=>{
+const canvas=document.querySelector('#game'),ctx=canvas.getContext('2d'),screen=document.querySelector('#screen');
+const $=id=>document.getElementById(id);
+const W=960,H=570,ground=530,px=240;
+const dragonScaleX=.72,dragonScaleY=.64;
+let state='ready', y=260,vy=0,t=0,dist=0,score=0,obstacles=[],next=0,last=0,muted=false,shake=0,particles=[],audio=null,best=0,lift=0,tilt=0,wingBeat=0,vanishTime=0;
+try{best=Number(localStorage.getItem('jadeDragonBest'))||0}catch(e){}
+$('best').textContent=best;
+const sin=Math.sin,cos=Math.cos,PI=Math.PI;
+function rand(n){let v=Math.sin(n*127.1+311.7)*43758.5453;return v-Math.floor(v)}
+function path(points,fill,stroke,lw=1){ctx.beginPath();points(ctx);if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw;ctx.stroke()}}
+function ellipse(x,y,rx,ry,c,rot=0){ctx.beginPath();ctx.ellipse(x,y,Math.max(.1,rx),Math.max(.1,ry),rot,0,PI*2);ctx.fillStyle=c;ctx.fill()}
+function line(x1,y1,x2,y2,c,w=1){path(c=>{c.moveTo(x1,y1);c.lineTo(x2,y2)},null,c,w)}
+function grad(x,y,x2,y2,stops){let g=ctx.createLinearGradient(x,y,x2,y2);stops.forEach(([p,c])=>g.addColorStop(p,c));return g}
+function resize(){let r=screen.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(r.width*d);canvas.height=Math.round(r.height*d)}
+new ResizeObserver(resize).observe(screen);resize();
+function sound(kind){if(muted)return;try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume();let o=audio.createOscillator(),g=audio.createGain(),now=audio.currentTime;let f=kind==='fly'?520:kind==='score'?820:170;o.type=kind==='hit'?'triangle':'sine';o.frequency.setValueAtTime(f,now);o.frequency.exponentialRampToValueAtTime(kind==='hit'?55:f*1.45,now+.13);g.gain.setValueAtTime(.075,now);g.gain.exponentialRampToValueAtTime(.001,now+.19);o.connect(g);g.connect(audio.destination);o.start();o.stop(now+.2)}catch(e){}}
+function mountains(base,amp,scale,offset,color,seed){
+ path(c=>{c.moveTo(-20,H);for(let x=-20;x<=W+20;x+=8){let q=(x+offset)/scale;let yy=base-amp*(.48+.25*sin(q*1.7+seed)+.19*sin(q*3.5+seed*2)+.08*sin(q*8.2));c.lineTo(x,yy)}c.lineTo(W+20,H);c.closePath()},color);
+}
+function pagoda(x,y,s,col){ctx.save();ctx.translate(x,y);ctx.scale(s,s);ctx.fillStyle=col;ctx.fillRect(-17,-35,34,35);for(let i=0;i<3;i++){let yy=-i*21-28,w=34-i*7;ctx.fillRect(-w*.46,yy-14,w*.92,18);path(c=>{c.moveTo(-w-6,yy-8);c.quadraticCurveTo(-w*.5,yy-8,0,yy-24);c.quadraticCurveTo(w*.5,yy-8,w+6,yy-8);c.quadraticCurveTo(w*.5,yy+2,0,yy-2);c.quadraticCurveTo(-w*.5,yy+2,-w-6,yy-8)},col)}line(0,-95,0,-108,col,2);ctx.restore()}
+function background(){
+ ctx.fillStyle=grad(0,0,0,H,[[0,'#473046'],[.32,'#a65450'],[.61,'#e59a60'],[1,'#f4c57a']]);ctx.fillRect(0,0,W,H);
+ // Distant stars and a patterned sun
+ for(let i=0;i<46;i++){let x=rand(i+8)*W,yy=rand(i+91)*210;ellipse(x,yy,1.2,1.2,'#f9d39b88')}
+ let sx=700,sy=146;let glow=ctx.createRadialGradient(sx,sy,30,sx,sy,114);glow.addColorStop(0,'#ffdc8988');glow.addColorStop(1,'#ffb76800');ctx.fillStyle=glow;ctx.fillRect(sx-115,sy-115,230,230);ellipse(sx,sy,66,66,'#f7c67a');ctx.strokeStyle='#e5a45e';ctx.lineWidth=2;ctx.beginPath();ctx.arc(sx,sy,59,0,2*PI);ctx.stroke();
+ for(let i=0;i<7;i++){let yy=sy-40+i*13;line(sx-45,yy,sx+45,yy,'#eab46a55',1)}
+ mountains(310,115,115,dist*.10,'#9a5a62',2);
+ // drifting stylized cloud ribbons
+ for(let i=0;i<9;i++){let x=((rand(i+23)*1250-dist*.17-t*4)%1250+1250)%1250-130,yy=75+rand(i+68)*190;ctx.save();ctx.globalAlpha=.38;path(c=>{c.moveTo(x-60,yy);c.bezierCurveTo(x-30,yy-8,x-10,yy-4,x+5,yy-13);c.bezierCurveTo(x+20,yy-26,x+40,yy-18,x+43,yy-9);c.quadraticCurveTo(x+62,yy-10,x+75,yy-4);c.lineTo(x+105,yy);c.quadraticCurveTo(x+30,yy+6,x-60,yy)},'#f5b881');ctx.restore()}
+ mountains(375,115,95,dist*.23,'#754955',5);
+ for(let i=0;i<7;i++){let x=((i*205-dist*.27)%1435+1435)%1435-80;pagoda(x,352+sin(i*2)*18,.53+rand(i+2)*.35,'#68404b')}
+ mountains(445,85,85,dist*.42,'#50333f',3);
+ for(let i=0;i<30;i++){let x=((i*43-dist*.55)%1290+1290)%1290-30,yy=431+sin(i*2.1)*13;path(c=>{c.moveTo(x-10,yy+15);c.lineTo(x,yy-17-rand(i)*15);c.lineTo(x+11,yy+15)},'#402d38')}
+ // mist
+ ctx.fillStyle=grad(0,440,0,ground,[[0,'#d58b6055'],[1,'#f4af6144']]);ctx.fillRect(0,440,W,90);
+}
+function thorn(x,tip,dir,w){
+ // woody vine trunk with gold-edged thorns
+ let end=dir===1?-12:ground+12;
+ path(c=>{c.moveTo(x-w/2,end);c.bezierCurveTo(x-w/2-8,(end+tip)/2,x-w/2+8,tip-dir*24,x,tip);c.bezierCurveTo(x+w/2-4,tip-dir*20,x+w/2+8,(end+tip)/2,x+w/2,end);c.closePath()},grad(x-w/2,0,x+w/2,0,[[0,'#3c2029'],[.25,'#794038'],[.51,'#b46c43'],[.74,'#65322e'],[1,'#361d29']]),'#371e27',3);
+ ctx.save();ctx.beginPath();ctx.rect(x-w*.31,Math.min(end,tip)+15,w*.62,Math.max(0,Math.abs(end-tip)-20));ctx.clip();
+ for(let k=-5;k<36;k++){let yy=k*17;line(x-w,yy,x+w,yy+31,'#d3955555',2);line(x-w,yy+5,x+w,yy+36,'#3b202d77',2)}ctx.restore();
+ for(let j=0;j<Math.floor(Math.abs(end-tip)/39);j++){
+  let yy=tip-dir*(27+j*39);
+  for(let side of [-1,1]){let bx=x+side*w*.38;path(c=>{c.moveTo(bx,yy+9*dir);c.quadraticCurveTo(bx+side*13,yy+5*dir,bx+side*(18+rand(j+2)*8),yy+19*dir);c.quadraticCurveTo(bx+side*14,yy-6*dir,bx,yy-10*dir);c.closePath()},'#d68c4e','#59302b',1.6)}
+ }
+ ellipse(x,tip-dir*13,5,8,'#edb269');
+}
+function featherWing(far){
+ ctx.save();ctx.translate(far?-14:-24,far?-5:0);
+ ctx.rotate((far?-.15:0)+sin(wingBeat+(far ? .7 : 0))*.65-.36);
+ if(far){ctx.globalAlpha=.86;ctx.scale(.78,.78)}
+ // Overlapping flight feathers follow the wing's sweep.
+ for(let i=0;i<8;i++){
+  let bx=-i*3.8,by=-i*1.3,ex=-15-i*5.7,ey=-28-Math.sin(i/8*PI)*24;
+  path(c=>{c.moveTo(bx+4,by+3);c.quadraticCurveTo(ex+12,ey+8,ex,ey);c.quadraticCurveTo(ex-1,ey+13,bx-4,by+6);c.closePath()},
+   grad(ex,ey,bx,by+7,[[0,'#f8d88b'],[.38,'#dba653'],[.7,'#55aa79'],[1,'#246d54']]),'#35543b',1.2);
+  path(c=>{c.moveTo(bx,by+3);c.quadraticCurveTo(ex+7,ey+12,ex,ey)},null,'#f2d58a',.85);
+ }
+ path(c=>{c.moveTo(8,4);c.quadraticCurveTo(-2,-20,-27,-20);c.quadraticCurveTo(-16,-7,-10,5);c.quadraticCurveTo(0,12,8,4)},grad(0,-22,0,12,[[0,'#a5df99'],[.5,'#42a875'],[1,'#237353']]),'#28563d',1.7);
+ ctx.restore();
+}
+function dragon(){
+ let yy=y;ctx.save();ctx.translate(px,yy);ctx.rotate(tilt);ctx.scale(dragonScaleX,dragonScaleY);
+ featherWing(true);
+ // flowing ribbon body, tail to head
+ let pts=[];for(let i=0;i<=28;i++){let u=i/28;pts.push({x:-113+u*125,y:sin(u*PI*2-t*5)*10*(1-u*.5),r:Math.sin(u*PI*.70)*13+1})}
+ path(c=>{pts.forEach((p,i)=>i?c.lineTo(p.x,p.y-p.r):c.moveTo(p.x,p.y-p.r));[...pts].reverse().forEach(p=>c.lineTo(p.x,p.y+p.r));c.closePath()},grad(0,-22,0,22,[[0,'#80e0a0'],[.32,'#23916c'],[.7,'#117257'],[1,'#e8ad59']]),'#173d35',2.5);
+ for(let i=4;i<26;i+=3){let p=pts[i];path(c=>{c.moveTo(p.x-5,p.y-p.r+2);c.lineTo(p.x-3,p.y-p.r-8-i*.12);c.lineTo(p.x+5,p.y-p.r+1)},'#e9ac54','#663a29',1)}
+ for(let i=5;i<27;i+=2){let p=pts[i];path(c=>{c.moveTo(p.x-4,p.y-2);c.quadraticCurveTo(p.x,p.y+5,p.x+4,p.y-2)},null,'#a9dc83',1.25)}
+ featherWing(false);
+ // little legs
+ for(let xx of [-35,-7]){path(c=>{c.moveTo(xx,7);c.quadraticCurveTo(xx-7,17,xx+1,22);c.lineTo(xx+9,20)},null,'#235a43',5);line(xx+5,21,xx+12,24,'#e7b663',2)}
+ // mane and horns
+ for(let i=0;i<7;i++){let a=-2.5+i*.30;let bx=9+cos(a)*13,by=sin(a)*14;path(c=>{c.moveTo(bx,by);c.lineTo(bx-13,by-9);c.lineTo(bx-5,by+5)},'#d98b3c','#6a3729',1)}
+ for(let h of [-1,1]){let hx=9+h*5;path(c=>{c.moveTo(hx,-11);c.quadraticCurveTo(hx-8,-24,hx-4,-32);c.quadraticCurveTo(hx-3,-24,hx+4,-17);c.lineTo(hx+6,-10)},'#f4c879','#795033',1.5)}
+ ellipse(16,-1,20,17,'#228d69');ellipse(30,4,18,10,'#77bb72');ellipse(31,10,13,5,'#e9ac59');ellipse(21,-7,6,7,'#f5d57b');ellipse(23,-7,2.3,5,'#281c25');ellipse(40,1,2.8,2,'#28483b');
+ path(c=>{c.moveTo(25,8);c.quadraticCurveTo(34,13,43,8)},null,'#542e29',1.6);
+ for(let side of [-1,1]){path(c=>{c.moveTo(38,4);c.bezierCurveTo(54,4+side*8,55,4+side*17,65,4+side*13)},null,'#f6cd70',1.8)}
+ ctx.restore();
+}
+function floor(){
+ ctx.fillStyle=grad(0,ground,0,H,[[0,'#d39a54'],[.12,'#9b5d38'],[1,'#492d2c']]);ctx.fillRect(0,ground,W,H-ground);
+ line(0,ground,W,ground,'#f3c675',3);line(0,ground+7,W,ground+7,'#6d402b',2);
+ for(let x=-(dist%38)-38;x<W;x+=38){path(c=>{c.moveTo(x,ground+16);c.lineTo(x+19,ground+16);c.lineTo(x+19,ground+28);c.lineTo(x+7,ground+28);c.lineTo(x+7,ground+21);c.lineTo(x+14,ground+21)},null,'#d29452',2)}
+}
+function draw(){
+ ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);ctx.clearRect(0,0,W,H);ctx.save();if(shake>0)ctx.translate(sin(t*90)*shake*10,cos(t*80)*shake*7);
+ background();for(let o of obstacles){thorn(o.x,o.top,1,66);thorn(o.x,o.bottom,-1,66)}
+ if(state==='vanishing'){
+  let progress=Math.min(1,vanishTime/.6);
+  ctx.save();ctx.globalAlpha=1-progress;
+  ctx.translate(px,y);ctx.scale(1-progress*.65,1-progress*.65);ctx.translate(-px,-y);
+  dragon();ctx.restore();
+ }else if(state!=='over'){
+  if(state==='ready'){ctx.save();ctx.globalAlpha=.95;dragon();ctx.restore()}else dragon();
+ }
+ for(let p of particles)ellipse(p.x,p.y,p.life*3,p.life*3,p.color);
+ floor();ctx.restore();
+ // soft vignette
+ let v=ctx.createRadialGradient(W/2,H/2,210,W/2,H/2,550);v.addColorStop(0,'#1c112000');v.addColorStop(1,'#1c112066');ctx.fillStyle=v;ctx.fillRect(0,0,W,H);
+}
+// Test the visible body against the tapered central thorn shapes.
+function circleHitsThorn(cx,cy,r,x,tip,dir){
+ let end=dir===1?-12:ground+12;
+ let vertices=[[x-33,end],[x+33,end],[x+30,tip-dir*24],[x,tip],[x-30,tip-dir*24]];
+ let inside=false;
+ for(let i=0,j=vertices.length-1;i<vertices.length;j=i++){
+  let [ax,ay]=vertices[j],[bx,by]=vertices[i];
+  if((ay>cy)!==(by>cy)&&cx<(bx-ax)*(cy-ay)/(by-ay)+ax)inside=!inside;
+  let dx=bx-ax,dy=by-ay;
+  let u=Math.max(0,Math.min(1,((cx-ax)*dx+(cy-ay)*dy)/(dx*dx+dy*dy||1)));
+  if((cx-ax-u*dx)**2+(cy-ay-u*dy)**2<r*r)return true;
+ }
+ return inside;
+}
+function dragonHits(o){
+ // Small circles follow the rotated head and body. Feathers remain decorative.
+ let body=[[-91,0,3],[-70,2,5],[-48,0,7],[-25,0,8],[-4,0,9],[15,-1,10],[31,4,8],[40,4,5]];
+ let c=cos(tilt),s=sin(tilt);
+ for(let [lx,ly,r] of body){
+  let xx=px+lx*dragonScaleX*c-ly*dragonScaleY*s, yy=y+lx*dragonScaleX*s+ly*dragonScaleY*c;
+  if(circleHitsThorn(xx,yy,r*dragonScaleY,o.x,o.top,1)||circleHitsThorn(xx,yy,r*dragonScaleY,o.x,o.bottom,-1))return true;
+ }
+ return false;
+}
+function makeObstacle(x){let center=170+Math.random()*200;let gap=Math.max(140,165-score*.75);return{x,top:center-gap/2,bottom:center+gap/2,passed:false}}
+function reset(){y=265;vy=0;lift=0;tilt=0;wingBeat=0;dist=0;score=0;shake=0;particles=[];obstacles=[makeObstacle(690),makeObstacle(985)];next=0;$('score').textContent='0'}
+function panel(mode){
+ $('overlay').hidden=false;
+ if(mode==='ready')return;
+ $('eyebrow').textContent=mode==='paused'?'FLIGHT SUSPENDED':'FLIGHT ENDED';
+ $('headline').textContent=mode==='paused'?'Paused':'You Lost';
+ $('subtitle').textContent=mode==='paused'?'REST HERE':'SCORE · '+score;
+ $('description').textContent=mode==='paused'?'Your flight is waiting.':'Best score: '+best+' · Try another flight through the thorns.';
+ $('play').textContent=mode==='paused'?'Resume flight':'Fly again';
+}
+function wingLift(){lift=.115;vy=Math.min(vy,-115);sound('fly')}
+function start(){if(state!=='paused'){reset();wingLift()}state='playing';$('overlay').hidden=true;$('pause').textContent='Pause'}
+function flap(){if(state==='ready'||state==='over'){start();return}if(state==='playing'){wingLift();for(let i=0;i<9;i++)particles.push({x:px-48,y:y+Math.random()*18-9,vx:-90-Math.random()*100,vy:Math.random()*80-40,life:.55,color:i%2?'#e9c778':'#8cdbad'})}}
+function die(){
+ if(state!=='playing')return;
+ state='vanishing';vanishTime=0;shake=.12;lift=0;sound('hit');
+ if(score>best){best=score;$('best').textContent=best;try{localStorage.setItem('jadeDragonBest',best)}catch(e){}}
+ for(let i=0;i<48;i++){
+  let a=Math.random()*PI*2;
+  particles.push({x:px+(Math.random()-.68)*85*dragonScaleX,y:y+(Math.random()-.5)*28*dragonScaleY,
+   vx:cos(a)*(45+Math.random()*120),vy:sin(a)*(45+Math.random()*120)-35,
+   life:.35+Math.random()*.4,color:i%3===0?'#ffe29a':i%3===1?'#64d7a0':'#e5a956'});
+ }
+}
+function showLost(){state='over';panel('over')}
+function pause(){if(state==='playing'){state='paused';panel('paused');$('pause').textContent='Resume'}else if(state==='paused')start()}
+function update(dt){
+ t+=dt;shake=Math.max(0,shake-dt);
+ if(state==='ready'){y=265+sin(t*2.4)*8;wingBeat+=dt*8;tilt=sin(t*2.4)*.08}
+ if(state==='playing'){
+ let speed=Math.min(270,190+score*2.2);dist+=speed*dt;
+ let powered=Math.min(lift,dt);lift=Math.max(0,lift-dt);
+ vy+=940*dt-2650*powered;vy=Math.max(-410,Math.min(520,vy));y+=vy*dt;
+ wingBeat+=dt*(lift>0?24:8);
+ let target=Math.max(-.48,Math.min(0,vy/850));
+ tilt+=(target-tilt)*(1-Math.exp(-dt*9));
+ for(let o of obstacles){o.x-=speed*dt;if(!o.passed&&o.x+33<px-91*dragonScaleX-5){o.passed=true;score++;$('score').textContent=score;sound('score')}
+ if(o.x-65<px+35&&o.x+65>px-72&&dragonHits(o))die();
+ }
+ obstacles=obstacles.filter(o=>o.x>-90);if(obstacles.length&&obstacles[obstacles.length-1].x<W-210)obstacles.push(makeObstacle(obstacles[obstacles.length-1].x+295));
+ if(y<9||y>ground-10)die();
+ }
+ if(state==='vanishing'){
+  vanishTime+=dt;
+  if(vanishTime>=.6)showLost();
+ }
+ if(state!=='paused'){particles.forEach(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=100*dt;p.life-=dt});particles=particles.filter(p=>p.life>0)}
+}
+function frame(ms){let dt=last?Math.min(.035,(ms-last)/1000):0;last=ms;update(dt);draw();requestAnimationFrame(frame)}
+$('play').addEventListener('click',()=>start());$('pause').addEventListener('click',pause);
+$('sound').addEventListener('click',()=>{muted=!muted;$('sound').textContent=muted?'Sound off':'Sound on';if(!muted)sound('fly')});
+screen.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;e.preventDefault();flap()});
+window.addEventListener('keydown',e=>{if(e.repeat)return;if(['Space','ArrowUp','KeyW'].includes(e.code)){if(e.target.tagName==='BUTTON'&&e.code==='Space')return;e.preventDefault();flap()}else if(e.code==='KeyP'||e.code==='Escape'){e.preventDefault();pause()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='playing')pause()});
+reset();requestAnimationFrame(frame);
+})();
+</script>
+</body></html>
+
