@@ -54,26 +54,6 @@ function background(){
  // mist
  ctx.fillStyle=grad(0,440,0,ground,[[0,'#d58b6055'],[1,'#f4af6144']]);ctx.fillRect(0,440,W,90);
 }
-// Digital rain behind the dragon and thorns.
-const rainGlyphs='0123456789アイウエオカキクケコサシスセソタチツテトナニヌネノ';
-function matrixRain(){
- ctx.save();
- ctx.globalCompositeOperation='multiply';ctx.fillStyle='#259252';ctx.fillRect(0,0,W,ground);
- ctx.globalCompositeOperation='source-over';ctx.fillStyle='rgba(0,18,9,.42)';ctx.fillRect(0,0,W,ground);
- ctx.font='16px monospace';ctx.textAlign='center';ctx.textBaseline='middle';
- for(let col=0;col<40;col++){
-  let x=col*25+10,len=6+Math.floor(rand(col+301)*9),speed=45+rand(col+401)*85;
-  let span=ground+len*18,head=(rand(col+501)*span+t*speed)%span;
-  for(let j=0;j<len;j++){
-   let yy=head-j*18;if(yy<0||yy>=ground)continue;
-   let index=Math.floor(rand(col*91+j*13+Math.floor(t*5))*rainGlyphs.length);
-   let alpha=(1-j/len)*(.38+rand(col+601)*.5);
-   ctx.fillStyle=j===0?'#c2ffd3':'rgba(34,255,100,'+alpha+')';
-   ctx.fillText(rainGlyphs[index],x,yy);
-  }
- }
- ctx.restore();
-}
 function thorn(x,tip,dir,w){
  // woody vine trunk with gold-edged thorns
  let end=dir===1?-12:ground+12;
@@ -126,7 +106,7 @@ function floor(){
 }
 function draw(){
  ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);ctx.clearRect(0,0,W,H);ctx.save();if(shake>0)ctx.translate(sin(t*90)*shake*10,cos(t*80)*shake*7);
- background();matrixRain();for(let o of obstacles){thorn(o.x,o.top,1,66);thorn(o.x,o.bottom,-1,66)}
+ background();for(let o of obstacles){thorn(o.x,o.top,1,66);thorn(o.x,o.bottom,-1,66)}
  if(state==='vanishing'){
   let progress=Math.min(1,vanishTime/.6);
   ctx.save();ctx.globalAlpha=1-progress;
